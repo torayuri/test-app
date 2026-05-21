@@ -377,8 +377,8 @@
   <div class="doc-content" id="doc-content"></div>
 </div>
 
-<!-- Selection toolbar -->
-<div class="sel-toolbar" id="sel-toolbar" onmousedown="event.preventDefault()" ontouchstart="event.preventDefault()">
+<!-- Selection toolbar (pointerdown:preventDefault keeps text selection alive on all devices) -->
+<div class="sel-toolbar" id="sel-toolbar" onpointerdown="event.preventDefault()">
   <button class="sel-color-btn" style="color:#000000" onclick="applyTextColor('#000000')">A</button>
   <button class="sel-color-btn" style="color:#ff8c00" onclick="applyTextColor('#ff8c00')">A</button>
   <button class="sel-color-btn" style="color:#ffea00;-webkit-text-stroke:0.5px #ccc;text-stroke:0.5px #ccc;" onclick="applyTextColor('#ffea00')">A</button>
@@ -1007,43 +1007,38 @@ function closeFmt() {
 
 /* ── Selection toolbar ── */
 let savedRange = null;
+let selTimer = null;
 
-(function() {
-  function onDocSel() {
-    if (!document.getElementById('doc-view-screen').classList.contains('active')) return;
-    setTimeout(() => {
-      const sel = window.getSelection();
-      const container = document.getElementById('doc-content');
-      if (!sel || sel.isCollapsed || !sel.rangeCount) { hideSelToolbar(); return; }
-      const range = sel.getRangeAt(0);
-      if (!container.contains(range.commonAncestorContainer)) { hideSelToolbar(); return; }
-      savedRange = range.cloneRange();
-      showSelToolbar(range.getBoundingClientRect());
-    }, 100);
-  }
-  document.getElementById('doc-content').addEventListener('mouseup', onDocSel);
-  document.getElementById('doc-content').addEventListener('touchend', onDocSel);
-
-  document.getElementById('doc-content').addEventListener('click', e => {
+// selectionchange is reliable on both Android Chrome and iOS Safari
+document.addEventListener('selectionchange', () => {
+  if (!document.getElementById('doc-view-screen').classList.contains('active')) return;
+  clearTimeout(selTimer);
+  selTimer = setTimeout(() => {
     const sel = window.getSelection();
-    if (sel && !sel.isCollapsed) return;
-    const t = e.target.closest('.red-hidden');
-    if (t) t.classList.toggle('revealed');
-  });
+    const container = document.getElementById('doc-content');
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return;
+    const range = sel.getRangeAt(0);
+    if (!container.contains(range.commonAncestorContainer)) return;
+    savedRange = range.cloneRange();
+    showSelToolbar(range.getBoundingClientRect());
+  }, 200);
+});
 
-  document.addEventListener('mousedown', e => {
-    if (!e.target.closest('#sel-toolbar') && !e.target.closest('#doc-content')) {
-      hideSelToolbar();
-      savedRange = null;
-    }
-  });
-  document.addEventListener('touchstart', e => {
-    if (!e.target.closest('#sel-toolbar') && !e.target.closest('#doc-content')) {
-      hideSelToolbar();
-      savedRange = null;
-    }
-  }, { passive: true });
-})();
+// Hide toolbar only when tapping completely outside
+document.addEventListener('pointerdown', e => {
+  if (!e.target.closest('#sel-toolbar') && !e.target.closest('#doc-content')) {
+    hideSelToolbar();
+    savedRange = null;
+  }
+});
+
+// Red-hidden toggle
+document.getElementById('doc-content').addEventListener('click', e => {
+  const sel = window.getSelection();
+  if (sel && !sel.isCollapsed) return;
+  const t = e.target.closest('.red-hidden');
+  if (t) t.classList.toggle('revealed');
+});
 
 function showSelToolbar(rect) {
   const tb = document.getElementById('sel-toolbar');
